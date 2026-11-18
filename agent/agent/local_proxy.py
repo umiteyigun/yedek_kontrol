@@ -44,18 +44,38 @@ class LocalProxy:
         pure = path.split("?", 1)[0]
         return any(pure == p or pure.startswith(p + "/") for p in _SHELL_PATH_PREFIXES)
 
-    def _base_url(self, path: str) -> str:
+    @staticmethod
+    def _target_base(msg: dict[str, Any]) -> str | None:
+        """Hub uyg/kurum app proxy: target={scheme,host,port} — panel'e dusme."""
+        raw = msg.get("target")
+        if not isinstance(raw, dict):
+            return None
+        try:
+            port = int(raw.get("port") or 0)
+        except (TypeError, ValueError):
+            port = 0
+        if port <= 0 or port > 65535:
+            return None
+        scheme = str(raw.get("scheme") or "http").strip().lower() or "http"
+        if scheme not in {"http", "https"}:
+            scheme = "http"
+        host = str(raw.get("host") or "127.0.0.1").strip() or "127.0.0.1"
+        return f"{scheme}://{host}:{port}"
+
+    def _base_url(self, path: str, *, target_base: str | None = None) -> str:
+        if target_base:
+            return target_base.rstrip("/")
         if self.shell_url and self._is_shell_path(path):
             return self.shell_url
         return self.panel_url
 
-    def _ws_url(self, path: str) -> str:
-        base = self._base_url(path)
+    def _ws_url(self, path: str, *, target_base: str | None = None) -> str:
+        base = self._base_url(path, target_base=target_base)
         base = base.replace("https://", "wss://").replace("http://", "ws://")
         return f"{base}{path}"
 
-    def _ssl_context(self, path: str) -> ssl.SSLContext | None:
-        base = self._base_url(path)
+    def _ssl_context(self, path: str, *, target_base: str | None = None) -> ssl.SSLContext | None:
+        base = self._base_url(path, target_base=target_base)
         if not base.startswith("https"):
             return None
         ctx = ssl.create_default_context()
@@ -67,7 +87,10 @@ class LocalProxy:
     async def handle_http(self, msg: dict[str, Any]) -> dict[str, Any]:
         assert self._http
         path = msg.get("path", "/")
-        base = self._base_url(path)
+        if not str(path).startswith("/"):
+            path = "/" + str(path)
+        target_base = self._target_base(msg)
+        base = self._base_url(path, target_base=target_base)
         url = f"{base}{path}"
         body = base64.b64decode(msg.get("body_b64") or "")
         headers = {k: v for k, v in (msg.get("headers") or {}).items() if k.lower() != "host"}
@@ -78,13 +101,20 @@ class LocalProxy:
             pass
         try:
             resp = await self._http.request(msg.get("method", "GET"), url, headers=headers, content=body)
-            return {
+            hdrs = {k: v for k, v in resp.headers.items() if k.lower() != "set-cookie"}
+            set_cookies = [
+                v for k, v in resp.headers.multi_items() if str(k).lower() == "set-cookie"
+            ]
+            out: dict[str, Any] = {
                 "type": "proxy_resp",
                 "id": msg.get("id"),
                 "status": resp.status_code,
-                "headers": dict(resp.headers),
+                "headers": hdrs,
                 "body_b64": base64.b64encode(resp.content).decode("ascii"),
             }
+            if set_cookies:
+                out["set_cookies"] = set_cookies
+            return out
         except Exception as exc:
             logger.exception("HTTP proxy hata: %s", exc)
             return {
@@ -98,6 +128,9 @@ class LocalProxy:
     async def handle_ws_open(self, msg: dict[str, Any], send: SendFn) -> None:
         ch_id = msg["id"]
         path = msg.get("path", "/")
+        if not str(path).startswith("/"):
+            path = "/" + str(path)
+        target_base = self._target_base(msg)
         skip = {
             "host",
             "connection",
@@ -120,9 +153,9 @@ class LocalProxy:
             upstream = None
             try:
                 upstream = await websockets.connect(
-                    self._ws_url(path),
+                    self._ws_url(path, target_base=target_base),
                     additional_headers=list(headers.items()),
-                    ssl=self._ssl_context(path),
+                    ssl=self._ssl_context(path, target_base=target_base),
                     open_timeout=30,
                 )
                 self._upstream[ch_id] = upstream

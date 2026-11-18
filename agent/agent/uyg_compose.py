@@ -12,6 +12,7 @@ import logging
 import os
 import re
 import subprocess
+import time
 from pathlib import Path
 
 logger = logging.getLogger("yedek-agent.uyg")
@@ -100,17 +101,124 @@ def _clean_env(raw: object) -> dict[str, str]:
     return env
 
 
-def _publish_port(env: dict[str, str]) -> str:
-    port = env.get("port", "")
-    if not _PORT_RE.fullmatch(port):
+def _port_num(value: str) -> str:
+    if not _PORT_RE.fullmatch(value or ""):
         return ""
-    number = int(port)
+    number = int(value)
     if number < 1 or number > 65535:
         return ""
-    return port
+    return str(number)
 
 
-def render_compose(repos: list) -> tuple[str, list[dict[str, str]], list[str], bool]:
+def _publish_port(env: dict[str, str]) -> str:
+    return _port_num(env.get("port", ""))
+
+
+def _first_port_list(value: str) -> str:
+    for part in (value or "").replace(";", ",").split(","):
+        port = _port_num(part.strip())
+        if port:
+            return port
+    return ""
+
+
+def _port_from_urls(value: str) -> str:
+    for match in re.finditer(r":(\d{1,5})\b", value or ""):
+        port = _port_num(match.group(1))
+        if port:
+            return port
+    return ""
+
+
+def _parse_listen_ports(text: str) -> list[str]:
+    found: list[str] = []
+    seen: set[str] = set()
+    for line in text.splitlines():
+        parts = line.split()
+        if len(parts) < 4 or parts[3] != "0A" or ":" not in parts[1]:
+            continue
+        ip_hex, port_hex = parts[1].rsplit(":", 1)
+        if ip_hex == "0B00007F":
+            continue
+        try:
+            port = _port_num(str(int(port_hex, 16)))
+        except ValueError:
+            continue
+        if not port or port in seen:
+            continue
+        seen.add(port)
+        found.append(port)
+    return found
+
+
+def _proc_listen_ports(name: str, wait: float = 0) -> list[str]:
+    if not _NAME_RE.fullmatch(name):
+        return []
+    deadline = time.monotonic() + max(wait, 0)
+    while True:
+        result = _host(["docker", "exec", name, "cat", "/proc/net/tcp", "/proc/net/tcp6"], timeout=15)
+        found = _parse_listen_ports(str(result["stdout"])) if result["ok"] else []
+        if found or time.monotonic() >= deadline:
+            return found
+        time.sleep(0.4)
+
+
+def _image_listen_port(image: str) -> str:
+    if not _IMAGE_RE.fullmatch(image):
+        return ""
+    result = _host(
+        ["docker", "image", "inspect", "--format", "{{range .Config.Env}}{{println .}}{{end}}", image],
+        timeout=20,
+    )
+    if not result["ok"]:
+        return ""
+    env: dict[str, str] = {}
+    for line in str(result["stdout"]).splitlines():
+        if "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        env[key] = value
+    for key in ("ASPNETCORE_URLS", "URLS"):
+        port = _port_from_urls(env.get(key, ""))
+        if port:
+            return port
+    for key in ("ASPNETCORE_HTTP_PORTS", "HTTP_PORTS"):
+        port = _first_port_list(env.get(key, ""))
+        if port:
+            return port
+    return ""
+
+
+def _choose_target(host: str, listened: list[str], image_port: str) -> str:
+    if host and host in listened:
+        return host
+    if image_port and image_port in listened:
+        return image_port
+    if len(listened) == 1:
+        return listened[0]
+    if listened:
+        return listened[0]
+    if image_port:
+        return image_port
+    return host
+
+
+def _targets_for(pinned: list[dict[str, str]], wait: float = 0) -> dict[str, str]:
+    targets: dict[str, str] = {}
+    for item in pinned:
+        host = item["port"]
+        if not host:
+            continue
+        listened = _proc_listen_ports(f"uyg-{item['id']}", wait=wait)
+        image_port = _image_listen_port(item["image"])
+        targets[item["id"]] = _choose_target(host, listened, image_port)
+    return targets
+
+
+def render_compose(
+    repos: list,
+    targets: dict[str, str] | None = None,
+) -> tuple[str, list[dict[str, str]], list[str], bool]:
     """yaml, pinned services, etiketsiz id'ler, acik bos secim."""
     pinned: list[dict[str, str]] = []
     held: list[str] = []
@@ -138,14 +246,16 @@ def render_compose(repos: list) -> tuple[str, list[dict[str, str]], list[str], b
         lines.append(f"    image: {item['image']}")
         lines.append(f"    container_name: uyg-{item['id']}")
         lines.append("    restart: unless-stopped")
-        env = item["env"]
-        if env:
-            lines.append("    environment:")
-            for key in sorted(env):
-                lines.append(f"      {key}: {json.dumps(env[key], ensure_ascii=False)}")
+        env = dict(item["env"])
+        if not any(key.lower() == "tz" for key in env):
+            env["TZ"] = "Europe/Istanbul"
+        lines.append("    environment:")
+        for key in sorted(env):
+            lines.append(f"      {key}: {json.dumps(env[key], ensure_ascii=False)}")
         if item["port"]:
+            target = _port_num((targets or {}).get(item["id"], "")) or item["port"]
             lines.append("    ports:")
-            lines.append(f"      - {json.dumps(item['port'] + ':' + item['port'])}")
+            lines.append(f"      - {json.dumps(item['port'] + ':' + target)}")
     text = "\n".join(lines) + "\n"
     return text, pinned, held, not repos
 
@@ -241,6 +351,35 @@ def _version_of(image: str) -> str:
     return last.rsplit(":", 1)[-1]
 
 
+def _container_started_at(names: list[str]) -> dict[str, str]:
+    """name -> StartedAt (RFC3339)."""
+    clean = [n for n in names if _NAME_RE.fullmatch(n)]
+    if not clean:
+        return {}
+    result = _host(
+        [
+            "docker",
+            "inspect",
+            "--format",
+            "{{.Name}}\t{{.State.StartedAt}}",
+            *clean,
+        ],
+        timeout=20,
+    )
+    if not result["ok"]:
+        return {}
+    out: dict[str, str] = {}
+    for line in str(result["stdout"]).splitlines():
+        parts = line.split("\t", 1)
+        if len(parts) != 2:
+            continue
+        name = parts[0].strip().lstrip("/")
+        started = parts[1].strip()
+        if name and started and started != "0001-01-01T00:00:00Z":
+            out[name] = started
+    return out
+
+
 def _containers() -> list[dict[str, str]]:
     result = _host(
         [
@@ -276,6 +415,11 @@ def _containers() -> list[dict[str, str]]:
                 "up": "1" if status.startswith("Up") else "",
             }
         )
+    started = _container_started_at([row["name"] for row in rows])
+    for row in rows:
+        ts = started.get(row["name"]) or ""
+        if ts:
+            row["started_at"] = ts
     return rows
 
 
@@ -334,13 +478,15 @@ def apply_repos(repos: list) -> None:
     if not _nsenter_ok():
         logger.warning("uyg nsenter yok, dosya yazilmadi")
         return
-    text, pinned, held, clear = render_compose(repos)
+    _draft, pinned, held, clear = render_compose(repos)
     if repos and not pinned and not held:
         logger.warning("uyg sync bozuk, dokunulmadi")
         return
     if held and not pinned:
         logger.warning("uyg etiket yok, dosya duruyor: %s", ",".join(held))
         return
+    targets = _targets_for(pinned)
+    text, pinned, held, clear = render_compose(repos, targets)
     current = _read()
     if text != current:
         _write(text)
@@ -359,8 +505,16 @@ def apply_repos(repos: list) -> None:
         return
     running = {item["service"] for item in containers if item["up"] and item["service"] in keep}
     extras = [item for item in containers if item["service"] not in keep]
-    if text == current and set(runnable) == running and not extras:
+    if text != current or set(runnable) != running or extras:
+        _up(runnable, orphans=not held)
+    targets_live = _targets_for(pinned, wait=8)
+    if targets_live == targets:
         return
+    corrected, pinned, held, clear = render_compose(repos, targets_live)
+    if corrected == text:
+        return
+    _write(corrected)
+    logger.info("uyg dosya yazildi services=%s", ",".join(item["id"] for item in pinned) or "-")
     _up(runnable, orphans=not held)
 
 
@@ -373,14 +527,16 @@ def uyg_report() -> dict[str, list]:
         for item in _containers():
             running = bool(item["up"])
             port = _published_port(item.get("ports", "")) if running else ""
-            rows.append(
-                {
-                    "id": item["service"],
-                    "version": item["version"],
-                    "status": "running" if running else "stopped",
-                    "endpoint": f"{ip}:{port}" if ip and port else "",
-                }
-            )
+            row = {
+                "id": item["service"],
+                "version": item["version"],
+                "status": "running" if running else "stopped",
+                "endpoint": f"{ip}:{port}" if ip and port else "",
+            }
+            started = str(item.get("started_at") or "").strip()
+            if started:
+                row["updated_at"] = started
+            rows.append(row)
     except Exception:
         logger.warning("uyg durum okunamadi")
         return {"repos": []}

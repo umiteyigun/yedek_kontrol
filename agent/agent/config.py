@@ -22,6 +22,9 @@ class AgentSettings:
     agent_id: str
     verify_tls: bool
     register_secret: str
+    host_uplink_url: str
+    hub_ws_enabled: bool
+    side_agent_kind: str
 
 
 def _read_state(path: Path) -> dict[str, str]:
@@ -58,6 +61,19 @@ def load_settings() -> AgentSettings:
 
     hostname = os.getenv("AGENT_HOSTNAME", socket.gethostname())
 
+    hub_ws_enabled = os.getenv("HUB_WS_ENABLED", "1").strip().lower() in {
+        "1",
+        "true",
+        "yes",
+        "on",
+    }
+    host_uplink = os.getenv(
+        "HOST_UPLINK_URL", "http://127.0.0.1:18765/v1/uplink"
+    ).strip()
+    # Hedef model: HOST_UPLINK_URL set + HUB_WS_ENABLED=0 → yalnız uplink
+    if os.getenv("HOST_UPLINK_ONLY", "").strip().lower() in {"1", "true", "yes"}:
+        hub_ws_enabled = False
+
     return AgentSettings(
         org_enrollment_code=org,
         hub_http_url=hub_http,
@@ -72,6 +88,9 @@ def load_settings() -> AgentSettings:
         agent_id=agent_id,
         verify_tls=os.getenv("AGENT_VERIFY_TLS", "0").strip() in {"1", "true", "yes"},
         register_secret=os.getenv("HUB_AGENT_REGISTER_SECRET", "").strip(),
+        host_uplink_url=host_uplink,
+        hub_ws_enabled=hub_ws_enabled,
+        side_agent_kind=os.getenv("SIDE_AGENT_KIND", "yedek").strip() or "yedek",
     )
 
 

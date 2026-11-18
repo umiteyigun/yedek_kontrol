@@ -185,7 +185,12 @@ async def send_metrics_report(ws, settings) -> dict | None:
 
             snapshot = {**snapshot, "uyg": uyg_report()}
             asyncio.create_task(SYNC.recheck())
-        await ws.send(json.dumps({"type": "metrics_report", "payload": snapshot}))
+        if ws is not None:
+            await ws.send(json.dumps({"type": "metrics_report", "payload": snapshot}))
+        if getattr(settings, "host_uplink_url", ""):
+            from agent.uplink import post_uplink
+
+            await post_uplink(settings, snapshot)
         logger.info(
             "Metrik gonderildi: instances=%s containers=%s",
             snapshot.get("instance_count"),

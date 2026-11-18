@@ -51,8 +51,26 @@ async def ensure_registered(settings: AgentSettings) -> AgentSettings:
     return load_settings()
 
 
+async def run_uplink_only(settings: AgentSettings) -> None:
+    """Hub WS kapalı — yalnız host-agent uplink (hedef model)."""
+    from agent.metrics import METRICS_INTERVAL_SEC, send_metrics_report
+
+    logger.info(
+        "Uplink modu: %s (hub WS kapali) agent_id=%s",
+        settings.host_uplink_url,
+        settings.agent_id,
+    )
+    while True:
+        await send_metrics_report(None, settings)
+        await asyncio.sleep(METRICS_INTERVAL_SEC)
+
+
 async def run_agent() -> None:
     settings = await ensure_registered(load_settings())
+    if not settings.hub_ws_enabled:
+        await run_uplink_only(settings)
+        return
+
     proxy = LocalProxy(
         settings.panel_local_url,
         settings.verify_tls,

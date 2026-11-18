@@ -403,8 +403,28 @@ _idle_lock_sweep() {
 reclaim_stale_notify_lock() {
   # Bildirim asamasinda takilan status — kilit olmasa da temizlenir
   # (process olmus, lock silinmis, Hub'da sonsuza "Bildirim" kalmasin).
-  local sf stage age state lock_age=0 stale_age
-  sf="$(_resolve_status_file)"
+  # Status cogunlukla instance dizinindedir; STATUS_DEFAULT bos olabilir.
+  local sf stage age state lock_age=0 stale_age cand dir st
+  sf=""
+  if [[ -n "${ACTIVE_TIP:-}" ]]; then
+    sf="$(_resolve_status_file_for_tip "$ACTIVE_TIP")"
+  fi
+  if [[ -z "$sf" || ! -f "$sf" ]]; then
+    sf="$(_resolve_status_file)"
+  fi
+  if [[ ! -f "$sf" ]]; then
+    for cand in /yedek/config/instances/*.sh; do
+      [[ -f "$cand" ]] || continue
+      dir="$(grep -m1 '^directorydizini=' "$cand" | cut -d= -f2- | tr -d "'\"" || true)"
+      dir="${dir%/}"
+      [[ -n "$dir" && -f "${dir}/.backup-status.json" ]] || continue
+      st="$(_status_field "${dir}/.backup-status.json" stage 2>/dev/null || true)"
+      if [[ "$st" == "notifying" ]]; then
+        sf="${dir}/.backup-status.json"
+        break
+      fi
+    done
+  fi
   [[ -f "$sf" ]] || return 1
   state="$(_status_field "$sf" state 2>/dev/null || true)"
   stage="$(_status_field "$sf" stage 2>/dev/null || true)"
@@ -436,7 +456,10 @@ reclaim_stale_notify_lock() {
   pkill -f 'disk-report\.sh' 2>/dev/null || true
 
   _finish_status "$sf" done "stale notify reclaim: local backup ok, API notify stuck/timeout"
-  rm -f "$LOCK" 2>/dev/null || true
+  rm -f "$LOCK" "$(dirname "$sf")/.backup-running" 2>/dev/null || true
+  if [[ -n "${ACTIVE_TIP:-}" ]]; then
+    backup_remove_locks_for_tip "$ACTIVE_TIP" || true
+  fi
   _wlog "stale notify reclaim: done, lock cleared"
   return 0
 }
