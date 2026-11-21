@@ -12,6 +12,7 @@ logger = logging.getLogger("yedek-agent.uplink")
 
 
 async def post_uplink(settings, snapshot: dict[str, Any] | None) -> bool:
+    """Tam panel snapshot'ını host-agent üzerinden hub'a nested_uplink olarak ilet."""
     url = (settings.host_uplink_url or "").strip()
     if not url:
         return False
@@ -20,11 +21,25 @@ async def post_uplink(settings, snapshot: dict[str, Any] | None) -> bool:
         "agent_kind": getattr(settings, "side_agent_kind", None) or "yedek",
         "agent_id": settings.agent_id or settings.hostname,
         "ts": datetime.now(timezone.utc).isoformat(),
-        "version": str(snap.get("version") or snap.get("agent_version") or ""),
+        "version": str(
+            snap.get("version")
+            or snap.get("agent_version")
+            or snap.get("config_version")
+            or ""
+        ),
+        # Hub Yedek Central dashboard: host + instances + backup
         "metrics": {
+            "ok": bool(snap.get("ok", True)),
+            "host": snap.get("host") if isinstance(snap.get("host"), dict) else {},
+            "instances": snap.get("instances")
+            if isinstance(snap.get("instances"), list)
+            else [],
+            "instance_count": snap.get("instance_count"),
+            "reported_at": snap.get("reported_at"),
+            "products": snap.get("products"),
+            "config_version": snap.get("config_version"),
             "cpu": snap.get("cpu"),
             "mem_used": snap.get("mem_used") or snap.get("memory_used"),
-            "instance_count": snap.get("instance_count"),
         },
         "backup": snap.get("backup_status")
         if isinstance(snap.get("backup_status"), dict)
@@ -32,6 +47,7 @@ async def post_uplink(settings, snapshot: dict[str, Any] | None) -> bool:
         "extra": {
             "container_images": snap.get("container_images"),
             "uyg": snap.get("uyg"),
+            "release": snap.get("release"),
         },
     }
     try:

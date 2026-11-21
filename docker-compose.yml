@@ -12,12 +12,12 @@ services:
     privileged: true
     pid: host
     volumes:
-      - ./config:/app/config
+      - /yedek/config:/yedek/config
       - /yedek/config:/host-output
       - /yedek:/yedek
       - /yedek/config/yedekconfig.sh:/host-config/yedekconfig.sh:ro
     environment:
-      CONFIG_DIR: /app/config
+      CONFIG_DIR: /yedek/config
       HOST_OUTPUT: /host-output
       YEDEK_DIR: /yedek/orayedek
       HOST_YEDEKCONFIG: /host-config/yedekconfig.sh

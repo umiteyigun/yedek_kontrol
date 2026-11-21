@@ -26,7 +26,8 @@ from app.services.session_store import SessionStore
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 logger = logging.getLogger(__name__)
 
-CONFIG_DIR = Path(os.getenv("CONFIG_DIR", "/app/config"))
+# /yedek/config volume'a yazilir; /app/config container recreate'de kaybolur
+CONFIG_DIR = Path(os.getenv("CONFIG_DIR", "/yedek/config"))
 HOST_OUTPUT = Path(os.getenv("HOST_OUTPUT", "/host-output"))
 GENERATED_DIR = CONFIG_DIR / "generated"
 HOST_YEDEKCONFIG = Path(os.getenv("HOST_YEDEKCONFIG", "/host-config/yedekconfig.sh"))
