@@ -131,8 +131,13 @@
     var gotData = false;
 
     function wsUrl() {
+      // Panel (yedek-core) WS — host-ajan PTY (/kurum/.../pty) degil.
+      var base = assetBase();
+      if (/^\/kurum\b/i.test(base) || /\/pty\b/i.test(window.location.pathname || "")) {
+        throw new Error("Host-ajan terminali bu sayfada acilamaz");
+      }
       var proto = window.location.protocol === "https:" ? "wss:" : "ws:";
-      return proto + "//" + window.location.host + assetBase() + "/ws/terminal";
+      return proto + "//" + window.location.host + base + "/ws/terminal";
     }
 
     function sendResize() {

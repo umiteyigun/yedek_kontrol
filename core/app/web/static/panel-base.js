@@ -1,12 +1,17 @@
 (function () {
   "use strict";
 
-  // Hub panel proxy: /o/{org}/n/{agent}  veya  /uyg/ac/{agent}/{repo}
+  // Sadece yedek-core panel proxy oneki.
+  // Host-ajan terminali (/kurum/.../pty + kurum-terminal.js) burayi kullanmaz.
   var PROXY_PREFIX_RE = /^(?:\/o\/[a-z0-9][a-z0-9_-]*\/n\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\/uyg\/ac\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/[a-z0-9][a-z0-9._-]*)$/i;
 
   function sanitizePrefix(value) {
     var text = String(value || "").trim().replace(/\/+$/, "");
-    if (!text || !PROXY_PREFIX_RE.test(text)) {
+    // Host-ajan / kurum PTY sayfalari asla panel prefix sayilmasin
+    if (!text || /^\/kurum\b/i.test(text) || /\/pty\b/i.test(text)) {
+      return "";
+    }
+    if (!PROXY_PREFIX_RE.test(text)) {
       return "";
     }
     return text;
@@ -20,6 +25,10 @@
 
   function prefixFromPath() {
     var path = window.location.pathname || "";
+    // Host-ajan terminal URL: /kurum/{mid}/ajan/{id}/terminal — dokunma
+    if (/^\/kurum\//i.test(path)) {
+      return "";
+    }
     var m = path.match(/^(\/o\/[^/]+\/n\/[^/]+)/i);
     if (!m) {
       m = path.match(/^(\/uyg\/ac\/[^/]+\/[^/]+)/i);
