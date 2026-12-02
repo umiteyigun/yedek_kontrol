@@ -53,8 +53,9 @@ SHELL_CMD = [
 MAX_GLOBAL_SESSIONS = int(os.getenv("TERMINAL_MAX_SESSIONS", "10"))
 # 0 = kullanici basina limit yok (hub + kurum paneli ayni anda acilabilir)
 MAX_PER_USER = int(os.getenv("TERMINAL_MAX_PER_USER", "0"))
-IDLE_TIMEOUT_SEC = int(os.getenv("TERMINAL_IDLE_SEC", "900"))  # 15 dk
-MAX_DURATION_SEC = int(os.getenv("TERMINAL_MAX_SEC", "1800"))  # 30 dk
+# Manuel FTP / uzun islemler icin: idle 1 sa, max 4 sa (once 15dk/30dk kisa kaliyordu)
+IDLE_TIMEOUT_SEC = int(os.getenv("TERMINAL_IDLE_SEC", "3600"))
+MAX_DURATION_SEC = int(os.getenv("TERMINAL_MAX_SEC", "14400"))
 
 
 def _shell_env() -> dict[str, str]:

@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Sunucu Terminali{% endblock %}
+{% block title %}{{ term_label }} Terminal{% endblock %}
 {% block extra_head %}
 <link rel="stylesheet" href="{{ static_url('/static/dashboard.css', request) }}">
 <link rel="stylesheet" href="{{ static_url('/static/pages.css', request) }}">
@@ -15,9 +15,9 @@
 
     <header class="page-hero panel-3d reveal">
       <div class="page-hero-text">
-        <p class="dash-eyebrow">Admin</p>
-        <h1>Sunucu Terminali</h1>
-        <p class="dash-sub">Host kabugu — sadece tam yetkili kullanicilar.</p>
+        <p class="dash-eyebrow">Admin · {{ hostname or 'host' }}</p>
+        <h1>{{ term_label }} Terminal</h1>
+        <p class="dash-sub">Host kabugu — sadece tam yetkili kullanicilar. Idle 1 sa / max 4 sa.</p>
       </div>
       <div class="page-hero-actions">
         <span id="term-status" class="term-badge term-badge--idle">Baglaniyor...</span>

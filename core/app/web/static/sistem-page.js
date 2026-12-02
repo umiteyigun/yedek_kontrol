@@ -159,6 +159,7 @@
   function syncVisibility() {
     const mode = authMode ? authMode.value : "ldap_and_local";
     if (ldapBlock) ldapBlock.style.display = mode === "local" ? "none" : "";
+    // Yerel kullanicilar ayri /kullanicilar sayfasinda; sistemde roller kalir
     if (localBlock) localBlock.style.display = mode === "ldap" ? "none" : "";
     if (rolesBlock) rolesBlock.style.display = mode === "ldap" ? "none" : "";
   }

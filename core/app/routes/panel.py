@@ -97,14 +97,32 @@ def _parse_all_instances_form(form, current: YedekSettings) -> list[dict[str, An
 
 
 def _normalize_directorydizini(raw: str, yedek_dir: str, inst: InstanceSettings) -> str:
-    text = (raw or "").strip().replace("\\", "/")
-    if not text:
+    from app.config.models import _strip_hub_proxy_fs_prefix
+
+    text = _strip_hub_proxy_fs_prefix(raw)
+    if not text or text == "/":
         return inst.effective_directorydizini(yedek_dir)
     if not text.startswith("/"):
         text = f"/{text}"
     if not text.endswith("/"):
         text = f"{text}/"
     return text
+
+
+def _normalize_ftp_dir(raw: str) -> str:
+    from app.config.models import _strip_hub_proxy_fs_prefix
+
+    text = _strip_hub_proxy_fs_prefix(raw)
+    if not text or text == "/":
+        return "/"
+    if not text.startswith("/"):
+        text = f"/{text}"
+    return text.rstrip("/") or "/"
+
+
+def _normalize_dest_type(raw: str) -> str:
+    value = (raw or "ftp").strip().lower()
+    return value if value in {"ftp", "cifs", "both"} else "ftp"
 
 
 def _parse_instance_form(
@@ -151,12 +169,21 @@ def _parse_instance_form(
         "localftpip": field("localftpip", inst.localftpip),
         "localftpuser": field("localftpuser", inst.localftpuser),
         "localftppass": ftp_pass if ftp_pass else inst.localftppass,
-        "localftpdir": field("localftpdir", inst.localftpdir or "/") or "/",
+        "localftpdir": _normalize_ftp_dir(field("localftpdir", inst.localftpdir or "/")),
         "ftp_upload_enabled": form.get(f"{prefix}ftp_upload_enabled") == "1",
+        "ftp_platform": field("ftp_platform", getattr(inst, "ftp_platform", "") or ""),
+        "ftp2_platform": field("ftp2_platform", getattr(inst, "ftp2_platform", "") or ""),
+        "dest_type": _normalize_dest_type(
+            field("dest_type", getattr(inst, "dest_type", "ftp") or "ftp")
+        ),
+        "cifs_path": field("cifs_path", getattr(inst, "cifs_path", "") or ""),
+        "contact_name": field("contact_name", getattr(inst, "contact_name", "") or ""),
+        "contact_phone": field("contact_phone", getattr(inst, "contact_phone", "") or ""),
+        "contact_phone2": field("contact_phone2", getattr(inst, "contact_phone2", "") or ""),
         "localftpip2": field("localftpip2", inst.localftpip2),
         "localftpuser2": field("localftpuser2", inst.localftpuser2),
         "localftppass2": ftp2_pass if ftp2_pass else inst.localftppass2,
-        "localftpdir2": field("localftpdir2", inst.localftpdir2 or "/") or "/",
+        "localftpdir2": _normalize_ftp_dir(field("localftpdir2", inst.localftpdir2 or "/")),
         "ftp2_upload_enabled": form.get(f"{prefix}ftp2_upload_enabled") == "1",
         "retention_days": max(1, int(retention_raw or inst.retention_days or 2)),
         "backup_protect_mode": protect_mode,
@@ -411,14 +438,24 @@ def _settings_context(
 
 
 def _login_template_context(request: Request, *, error: str = "") -> dict[str, Any]:
+    from app.services.ldap_auth import ldap_remote_reachable, remote_access_warning_lines
+
     ip = client_ip(request)
     locked, remaining = get_login_lockout_status(ip)
+    settings = getattr(getattr(request, "app", None), "state", None)
+    store = getattr(settings, "store", None) if settings else None
+    yedek_settings = store.get() if store else None
+    ldap_ok, ldap_endpoint = ldap_remote_reachable(yedek_settings)
+    show_remote_warn = not ldap_ok
     return {
         "request": request,
         "error": error,
         "login_locked": locked,
         "lockout_remaining_sec": remaining,
         "lockout_message": login_lockout_message(remaining) if locked else "",
+        "remote_auth_unreachable": show_remote_warn,
+        "remote_auth_endpoint": ldap_endpoint,
+        "remote_access_lines": remote_access_warning_lines() if show_remote_warn else [],
     }
 
 

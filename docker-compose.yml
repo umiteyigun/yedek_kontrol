@@ -11,11 +11,18 @@ services:
     network_mode: host
     privileged: true
     pid: host
+    # network_mode:host olsa bile Docker bazen 8.8.8.8 enjekte eder; FreeIPA/hub
+    # adlari kurum DNS'inde. Host resolv + sabit extra_hosts ile guvence.
+    extra_hosts:
+      - "ad.trtekyazilim.com:195.87.80.173"
+      - "centos.trtekyazilim.com:195.87.80.164"
+      - "git.trtek.tr:195.87.80.166"
     volumes:
       - /yedek/config:/yedek/config
       - /yedek/config:/host-output
       - /yedek:/yedek
       - /yedek/config/yedekconfig.sh:/host-config/yedekconfig.sh:ro
+      - /etc/resolv.conf:/etc/resolv.conf:ro
     environment:
       CONFIG_DIR: /yedek/config
       HOST_OUTPUT: /host-output
@@ -28,7 +35,8 @@ services:
       PANEL_SECRET: ${PANEL_SECRET:-degistirin}
       SESSION_MAX_AGE: ${SESSION_MAX_AGE:-7200}
       TERMINAL_SESSION_MAX_AGE: ${TERMINAL_SESSION_MAX_AGE:-900}
-      TERMINAL_MAX_SEC: ${TERMINAL_MAX_SEC:-1800}
+      TERMINAL_IDLE_SEC: ${TERMINAL_IDLE_SEC:-3600}
+      TERMINAL_MAX_SEC: ${TERMINAL_MAX_SEC:-14400}
       TERMINAL_MAX_SESSIONS: ${TERMINAL_MAX_SESSIONS:-10}
       TERMINAL_MAX_PER_USER: ${TERMINAL_MAX_PER_USER:-0}
       COOKIE_SECURE: ${COOKIE_SECURE:-0}
@@ -53,10 +61,15 @@ services:
     pid: host
     env_file:
       - /yedek/config/central-agent.env
+    extra_hosts:
+      - "ad.trtekyazilim.com:195.87.80.173"
+      - "centos.trtekyazilim.com:195.87.80.164"
+      - "git.trtek.tr:195.87.80.166"
     volumes:
       - /yedek/config/agent-state:/var/lib/yedek-agent
       - /var/run/docker.sock:/var/run/docker.sock
       - /yedek/config:/yedek/config
       - /opt/yedek_kontrol:/opt/yedek_kontrol:ro
+      - /etc/resolv.conf:/etc/resolv.conf:ro
     profiles:
       - central

@@ -300,6 +300,15 @@ def main():
             log_line(log_path, "SIZE HATA: %s" % exc)
             rsz = None
 
+        # Bazi Windows/NAS FTP SIZE desteklemez veya anlik None doner — bir kez daha dene
+        if rsz is None:
+            try:
+                time.sleep(1.0)
+                rsz = remote_size(ftp, remote_name)
+            except Exception as exc:
+                log_line(log_path, "SIZE retry HATA: %s" % exc)
+                rsz = None
+
         if rsz is not None and int(rsz) == int(local_size):
             log_line(
                 log_path,
@@ -308,10 +317,21 @@ def main():
             )
             return 0
 
+        sent = int(transferred or progress["n"] or 0)
+        # Parcali / Windows FTP: STOR bitti + gonderilen byte == local → basarili say
+        # (SIZE yok/yanlis olsa bile dosya sunucuda vardir; aksaray/kafkas false-fail)
+        if sent == int(local_size) and int(local_size) > 0:
+            log_line(
+                log_path,
+                "FTP ok transfer_complete local=%s remote_size=%s transferred=%s (226=%s)"
+                % (local_size, rsz, sent, saw_226),
+            )
+            return 0
+
         log_line(
             log_path,
             "FTP fail size_mismatch local=%s remote=%s transferred=%s (226=%s)"
-            % (local_size, rsz, transferred or progress["n"], saw_226),
+            % (local_size, rsz, sent, saw_226),
         )
         return 1
 

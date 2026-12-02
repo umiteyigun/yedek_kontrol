@@ -1,0 +1,134 @@
+{% extends "base.html" %}
+{% block title %}Yerel Kullanicilar — Yedek Panel{% endblock %}
+{% block extra_head %}
+<link rel="stylesheet" href="/static/dashboard.css">
+<link rel="stylesheet" href="/static/pages.css">
+{% endblock %}
+{% block body_class %}page-settings page-system page-users{% endblock %}
+{% block content %}
+<div class="dash-canvas">
+  <div class="dash-scene">
+    <div class="dash-ambient dash-ambient-a" aria-hidden="true"></div>
+    <div class="dash-ambient dash-ambient-b" aria-hidden="true"></div>
+
+    <header class="page-hero panel-3d reveal">
+      <div class="page-hero-text">
+        <p class="dash-eyebrow">Erisim</p>
+        <h1>Yerel Kullanicilar</h1>
+        <p class="dash-sub">
+          LDAP disinda panel hesaplari · {{ local_users|length }} kayit · {{ user }}
+        </p>
+      </div>
+      <div class="page-hero-actions">
+        {% if can_system_add %}
+        <button type="button" class="btn-glow btn-sm" id="user-add-open">+ Kullanici Ekle</button>
+        {% endif %}
+        <a href="{{ panel_url('/sistem', request) }}" class="btn-ghost btn-sm">Sistem</a>
+      </div>
+    </header>
+
+    {% if message %}
+    <div class="status-banner running panel-3d reveal reveal-d1">{{ message }}</div>
+    {% endif %}
+    {% if error %}
+    <div class="status-banner failed panel-3d reveal reveal-d1">{{ error }}</div>
+    {% endif %}
+
+    <section class="form-section panel-3d settings-section-bottom reveal reveal-d1" id="local-users-block">
+      <div class="panel-head-row">
+        <div>
+          <legend class="section-legend">Hesap Listesi</legend>
+          <p class="form-hint section-hint">
+            Sadece <strong>Yalnizca yerel</strong> veya <strong>LDAP + yerel</strong> modunda giris yapilir.
+            Roller <a href="{{ panel_url('/sistem', request) }}">Sistem</a> sayfasindan yonetilir.
+          </p>
+        </div>
+      </div>
+
+      {% if local_users %}
+      <div class="table-wrap local-users-table">
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Kullanici</th>
+              <th>Rol</th>
+              <th>Durum</th>
+              <th>Olusturma</th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for row in local_users %}
+            <tr>
+              <td><code>{{ row.username }}</code></td>
+              <td>{{ row.role_label }}</td>
+              <td>{% if row.enabled %}<span class="status-pill ok"><span class="pulse"></span>Aktif</span>{% else %}Pasif{% endif %}</td>
+              <td class="muted">{{ row.created_at[:19] if row.created_at else '—' }}</td>
+              <td class="row-actions">
+                {% if can_system_edit %}
+                <button
+                  type="button"
+                  class="btn-ghost btn-sm user-edit-open"
+                  data-username="{{ row.username }}"
+                  data-role="{{ row.role }}"
+                  data-enabled="{{ '1' if row.enabled else '0' }}"
+                >Duzenle</button>
+                {% endif %}
+                {% if can_system_delete %}
+                <form method="post" action="{{ panel_url('/sistem/yerel/' ~ row.username ~ '/sil', request) }}" class="inline-form" onsubmit="return confirm('{{ row.username }} silinsin mi?');">
+                  <button type="submit" class="btn-danger btn-sm">Sil</button>
+                </form>
+                {% endif %}
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <p class="form-hint muted">Henuz yerel kullanici yok.</p>
+      {% endif %}
+    </section>
+  </div>
+</div>
+
+<dialog id="user-modal" class="schedule-modal sistem-modal">
+  <form method="post" action="{{ panel_url('/sistem/yerel/ekle', request) }}" class="schedule-modal-form" id="user-modal-form">
+    <div class="schedule-modal-head">
+      <h3 id="user-modal-title">Kullanici Ekle</h3>
+      <button type="button" class="btn-ghost btn-sm sistem-modal-close">Kapat</button>
+    </div>
+    <div class="form-grid">
+      <label id="user-name-wrap">Kullanici adi
+        <input type="text" name="username" id="user-name-input" required pattern="[a-zA-Z0-9._-]{3,32}" autocomplete="off" placeholder="ornek: yedek.op">
+      </label>
+      <label id="user-pass-wrap">Sifre
+        <input type="password" name="password" id="user-pass-input" required minlength="6" autocomplete="new-password">
+      </label>
+      <label>Rol
+        <select name="role" id="user-role-select" required>
+          {% for row in local_roles %}
+          <option value="{{ row.role_id }}">{{ row.label }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <label class="checkbox-row full" id="user-enabled-wrap" hidden>
+        <input type="checkbox" name="enabled" id="user-enabled-input" value="1" checked>
+        Aktif
+      </label>
+      <label class="full" id="user-pass-edit-wrap" hidden>
+        Yeni sifre (bos = degismez)
+        <input type="password" name="password" id="user-pass-edit-input" autocomplete="new-password">
+      </label>
+    </div>
+    <div class="form-actions instance-form-actions">
+      <button type="submit" class="btn-glow btn-sm" id="user-modal-submit">Kaydet</button>
+    </div>
+  </form>
+</dialog>
+{% endblock %}
+
+{% block extra_scripts %}
+<script type="application/json" id="local-roles-data">{{ local_roles_json|safe }}</script>
+<script src="{{ static_url('/static/sistem-page.js', request) }}" defer></script>
+{% endblock %}

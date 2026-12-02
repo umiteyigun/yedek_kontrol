@@ -22,6 +22,7 @@ def active_instance(settings: YedekSettings, request: Request) -> InstanceSettin
 def instance_view(settings: YedekSettings, inst: InstanceSettings) -> dict[str, Any]:
     data = inst.model_dump()
     data["display_name"] = inst.display_name()
+    # Formda her zaman temiz host yolu (/yedek/...) — proxy oneki gosterme
     data["directorydizini"] = inst.effective_directorydizini(settings.yedek_dir)
     data["masked_ftp_pass"] = mask_secret(inst.localftppass)
     data["masked_ftp2_pass"] = mask_secret(inst.localftppass2)
@@ -104,7 +105,9 @@ def page_context(
     total_all_mb = 0.0
     oracle_open_count = 0
     oracle_closed_count = 0
-    for inst in settings.instances:
+    # Devre disi (enabled=false) kayitlar acik/kapali sayacina ve ozet kartlara girmez.
+    # Aksaray gibi SID kopyasi (varsayilan + orcl1) false positive "2 acik" uretmesin.
+    for inst in settings.enabled_instances:
         view = instance_view(settings, inst)
         runtime = runtime_map.get(inst.id, {})
         if runtime.get("oracle_running"):
@@ -179,7 +182,7 @@ def page_context(
         "active_instance_id": active.id if active else "",
         "instances": enriched_instances,
         "instance_summaries": instance_summaries,
-        "instance_count": len(settings.instances),
+        "instance_count": len(settings.enabled_instances),
         "oracle_open_count": oracle_open_count,
         "oracle_closed_count": oracle_closed_count,
         "total_all_backups": total_all_backups,

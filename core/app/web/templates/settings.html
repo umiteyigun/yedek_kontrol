@@ -20,17 +20,17 @@
         </p>
       </div>
       <div class="page-hero-actions">
-        <form method="post" action="/ayarlar/oracle-discover" class="inline-form">
+        <form method="post" action="{{ panel_url('/ayarlar/oracle-discover', request) }}" class="inline-form">
           <button type="submit" class="btn-ghost btn-sm">oratab Tara</button>
         </form>
-        <form method="post" action="/ayarlar/oracle-sync" class="inline-form">
+        <form method="post" action="{{ panel_url('/ayarlar/oracle-sync', request) }}" class="inline-form">
           <button type="submit" class="btn-ghost btn-sm">Oracle Senkronize</button>
         </form>
         <div class="status-pill {% if oracle_probe_ok %}ok{% else %}warn{% endif %}">
           <span class="pulse"></span>
           {% if oracle_probe_ok %}TRTEK Oracle OK{% else %}Oracle kontrol{% endif %}
         </div>
-        <a href="/" class="btn-ghost btn-sm">Duruma Don</a>
+        <a href="{{ panel_url('/', request) }}" class="btn-ghost btn-sm">Duruma Don</a>
       </div>
     </header>
 
@@ -117,7 +117,7 @@
         role="tabpanel"
         aria-labelledby="tab-btn-{{ inst.id }}"
       >
-        <form method="post" action="/ayarlar/instance/{{ inst.id }}/kaydet" class="instance-settings-form" id="instance-form-{{ inst.id }}" novalidate>
+        <form method="post" action="{{ panel_url('/ayarlar/instance/' ~ inst.id ~ '/kaydet', request) }}" class="instance-settings-form" id="instance-form-{{ inst.id }}" novalidate>
           <fieldset class="form-section instance-card-inner">
             <legend>
               {{ inst.display_name }}
@@ -260,8 +260,39 @@
               <div class="ftp-config-fields full" id="ftp-fields-{{ inst.id }}" {% if not inst.ftp_upload_enabled %}data-ftp-disabled="1"{% endif %}>
               <label>Uzak FTP IP <input type="text" name="localftpip" value="{{ inst.localftpip }}" placeholder="ornek: 10.0.0.50" {% if inst.enabled and inst.ftp_upload_enabled %}required{% endif %}></label>
               <label>Uzak FTP Kullanici <input type="text" name="localftpuser" value="{{ inst.localftpuser }}" {% if inst.enabled and inst.ftp_upload_enabled %}required{% endif %}></label>
-              <label>Uzak FTP Sifre <input type="password" name="localftppass" data-has-pass="{% if inst.masked_ftp_pass %}1{% else %}0{% endif %}" placeholder="Mevcut: {{ inst.masked_ftp_pass }}" {% if inst.enabled and inst.ftp_upload_enabled and not inst.masked_ftp_pass %}required{% endif %}></label>
-              <label class="full">Uzak FTP Dizin <input type="text" name="localftpdir" value="{{ inst.localftpdir if inst.localftpdir and inst.localftpdir != '/' else '' }}" placeholder="/yedek veya /"></label>
+              <label class="full">Uzak FTP Sifre
+                <div class="secret-field-row">
+                  <input
+                    type="password"
+                    name="localftppass"
+                    id="localftppass-{{ inst.id }}"
+                    class="secret-input"
+                    data-has-pass="{% if inst.masked_ftp_pass %}1{% else %}0{% endif %}"
+                    placeholder="{% if inst.masked_ftp_pass %}Mevcut: {{ inst.masked_ftp_pass }} — degistirmek icin yazin{% else %}Sifre girin{% endif %}"
+                    autocomplete="new-password"
+                    {% if inst.enabled and inst.ftp_upload_enabled and not inst.masked_ftp_pass %}required{% endif %}
+                  >
+                  <button
+                    type="button"
+                    class="btn-ghost btn-sm btn-reveal-secret"
+                    data-target="localftppass-{{ inst.id }}"
+                    data-secret="{{ inst.localftppass | e }}"
+                    {% if not inst.localftppass %}disabled title="Tanimli sifre yok"{% endif %}
+                  >Goster</button>
+                </div>
+                <p class="form-hint secret-view-hint">Mevcut: <strong>{{ inst.masked_ftp_pass or '—' }}</strong> — <em>Goster</em> ile tam sifreyi acin.</p>
+              </label>
+              <label class="full">Uzak FTP Dizin <input type="text" name="localftpdir" value="{{ inst.localftpdir or '/' }}" placeholder="/yedek veya /"></label>
+              <p class="form-hint full">Kayitli deger: <code>{{ inst.localftpdir or '/' }}</code> — kok dizin icin <code>/</code> yazin</p>
+              <label>FTP sunucu tipi (opsiyonel)
+                <select name="ftp_platform">
+                  {% set fp = inst.ftp_platform or '' %}
+                  <option value="" {% if not fp %}selected{% endif %}>Belirtilmedi</option>
+                  <option value="windows" {% if fp == 'windows' %}selected{% endif %}>Windows</option>
+                  <option value="linux" {% if fp == 'linux' %}selected{% endif %}>Linux</option>
+                  <option value="nas" {% if fp == 'nas' %}selected{% endif %}>NAS</option>
+                </select>
+              </label>
               </div>
               <p class="form-hint full"><strong>FTP-2 (ikincil)</strong> — genelde il saglik / merkez arsiv</p>
               <label class="checkbox-row full">
@@ -279,16 +310,61 @@
               <div class="ftp-config-fields full" id="ftp2-fields-{{ inst.id }}" {% if not inst.ftp2_upload_enabled %}data-ftp-disabled="1"{% endif %}>
               <label>Uzak FTP-2 IP <input type="text" name="localftpip2" value="{{ inst.localftpip2 }}" placeholder="ornek: 10.33.33.10" {% if inst.enabled and inst.ftp2_upload_enabled %}required{% endif %}></label>
               <label>Uzak FTP-2 Kullanici <input type="text" name="localftpuser2" value="{{ inst.localftpuser2 }}" {% if inst.enabled and inst.ftp2_upload_enabled %}required{% endif %}></label>
-              <label>Uzak FTP-2 Sifre <input type="password" name="localftppass2" data-has-pass="{% if inst.masked_ftp2_pass %}1{% else %}0{% endif %}" placeholder="Mevcut: {{ inst.masked_ftp2_pass }}" {% if inst.enabled and inst.ftp2_upload_enabled and not inst.masked_ftp2_pass %}required{% endif %}></label>
-              <label class="full">Uzak FTP-2 Dizin <input type="text" name="localftpdir2" value="{{ inst.localftpdir2 if inst.localftpdir2 and inst.localftpdir2 != '/' else '' }}" placeholder="/YEDEKHastane veya /"></label>
-              <p class="form-hint full">Ornek: <strong>/YEDEKSilifkeADSM</strong> veya <strong>/dbyedek</strong></p>
+              <label class="full">Uzak FTP-2 Sifre
+                <div class="secret-field-row">
+                  <input
+                    type="password"
+                    name="localftppass2"
+                    id="localftppass2-{{ inst.id }}"
+                    class="secret-input"
+                    data-has-pass="{% if inst.masked_ftp2_pass %}1{% else %}0{% endif %}"
+                    placeholder="{% if inst.masked_ftp2_pass %}Mevcut: {{ inst.masked_ftp2_pass }} — degistirmek icin yazin{% else %}Sifre girin{% endif %}"
+                    autocomplete="new-password"
+                    {% if inst.enabled and inst.ftp2_upload_enabled and not inst.masked_ftp2_pass %}required{% endif %}
+                  >
+                  <button
+                    type="button"
+                    class="btn-ghost btn-sm btn-reveal-secret"
+                    data-target="localftppass2-{{ inst.id }}"
+                    data-secret="{{ inst.localftppass2 | e }}"
+                    {% if not inst.localftppass2 %}disabled title="Tanimli sifre yok"{% endif %}
+                  >Goster</button>
+                </div>
+                <p class="form-hint secret-view-hint">Mevcut: <strong>{{ inst.masked_ftp2_pass or '—' }}</strong> — <em>Goster</em> ile tam sifreyi acin.</p>
+              </label>
+              <label class="full">Uzak FTP-2 Dizin <input type="text" name="localftpdir2" value="{{ inst.localftpdir2 or '/' }}" placeholder="/YEDEKHastane veya /"></label>
+              <p class="form-hint full">Kayitli deger: <code>{{ inst.localftpdir2 or '/' }}</code> — ornek: <strong>/YEDEKSilifkeADSM</strong> veya <strong>/</strong></p>
+              <label>FTP-2 sunucu tipi (opsiyonel)
+                <select name="ftp2_platform">
+                  {% set fp2 = inst.ftp2_platform or '' %}
+                  <option value="" {% if not fp2 %}selected{% endif %}>Belirtilmedi</option>
+                  <option value="windows" {% if fp2 == 'windows' %}selected{% endif %}>Windows</option>
+                  <option value="linux" {% if fp2 == 'linux' %}selected{% endif %}>Linux</option>
+                  <option value="nas" {% if fp2 == 'nas' %}selected{% endif %}>NAS</option>
+                </select>
+              </label>
               </div>
+              <label>Hedef tipi
+                <select name="dest_type">
+                  {% set dt = inst.dest_type or 'ftp' %}
+                  <option value="ftp" {% if dt == 'ftp' %}selected{% endif %}>FTP</option>
+                  <option value="cifs" {% if dt == 'cifs' %}selected{% endif %}>CIFS / SMB mount</option>
+                  <option value="both" {% if dt == 'both' %}selected{% endif %}>FTP + CIFS</option>
+                </select>
+              </label>
+              <label class="full">CIFS mount yolu (opsiyonel)
+                <input type="text" name="cifs_path" value="{{ inst.cifs_path or '' }}" placeholder="/mnt/yedek veya //sunucu/paylasim">
+              </label>
+              <p class="form-hint full">CIFS kullanan kurumlar (or. Hacibektas) icin mount yolu — hub'da CIFS OK takibi.</p>
+              <label>Irtibat kisi <input type="text" name="contact_name" value="{{ inst.contact_name or '' }}" placeholder="Ad Soyad"></label>
+              <label>Telefon <input type="text" name="contact_phone" value="{{ inst.contact_phone or '' }}" placeholder="05xxxxxxxxx"></label>
+              <label>Telefon 2 <input type="text" name="contact_phone2" value="{{ inst.contact_phone2 or '' }}" placeholder="opsiyonel"></label>
               <label>Saklama (gun) <input type="number" min="1" max="365" name="retention_days" value="{{ inst.retention_days if inst.retention_days > 0 else 2 }}" {% if inst.enabled %}required{% endif %}></label>
             </div>
             <div class="form-actions instance-form-actions">
               <button type="submit" class="btn-glow btn-sm">Bu Kurumu Kaydet</button>
               {% if instance_count > 1 %}
-              <button type="submit" formaction="/ayarlar/instance/{{ inst.id }}/sil" formmethod="post" class="btn-danger btn-sm" onclick="return confirm('{{ inst.display_name }} instance silinsin mi?');">Instance Sil</button>
+              <button type="submit" formaction="{{ panel_url('/ayarlar/instance/' ~ inst.id ~ '/sil', request) }}" formmethod="post" class="btn-danger btn-sm" onclick="return confirm('{{ inst.display_name }} instance silinsin mi?');">Instance Sil</button>
               {% endif %}
             </div>
           </fieldset>
@@ -354,7 +430,7 @@
                       >Duzenle</button>
                       <form
                         method="post"
-                        action="/ayarlar/instance/{{ inst.id }}/zamanlama/{{ rule.id }}/sil"
+                        action="{{ panel_url('/ayarlar/instance/' ~ inst.id ~ '/zamanlama/' ~ rule.id ~ '/sil', request) }}"
                         class="inline-form"
                         onsubmit="return confirm('Bu zamanlama silinsin mi?');"
                       >
@@ -384,7 +460,7 @@
         role="tabpanel"
         aria-labelledby="tab-btn-sistem"
       >
-        <form method="post" action="/ayarlar/genel/kaydet" class="global-settings-form" novalidate>
+        <form method="post" action="{{ panel_url('/ayarlar/genel/kaydet', request) }}" class="global-settings-form" novalidate>
           <fieldset class="form-section panel-3d settings-section-bottom">
             <legend>Log Temizligi</legend>
             <p class="form-hint section-hint">
@@ -427,7 +503,7 @@
 
           <div class="form-actions instance-form-actions">
             <button type="submit" class="btn-glow btn-sm">Sistem Ayarlarini Kaydet</button>
-            <a href="/" class="btn-ghost btn-sm">Iptal</a>
+            <a href="{{ panel_url('/', request) }}" class="btn-ghost btn-sm">Iptal</a>
           </div>
         </form>
       </div>
@@ -552,7 +628,7 @@
     </dialog>
 
     <dialog id="add-instance-modal" class="schedule-modal panel-3d">
-      <form method="post" action="/ayarlar/instance/ekle" class="schedule-modal-form" id="add-instance-form">
+      <form method="post" action="{{ panel_url('/ayarlar/instance/ekle', request) }}" class="schedule-modal-form" id="add-instance-form">
         <div class="schedule-modal-head">
           <h3>Manuel Kurum Ekle</h3>
           <button type="button" class="btn-ghost btn-sm" onclick="closeAddInstanceModal()">Kapat</button>

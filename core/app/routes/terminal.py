@@ -36,6 +36,15 @@ def terminal_page(request: Request):
     if not terminal_token:
         return terminal_denied_redirect()
 
+    settings = request.app.state.store.get()
+    active = settings.first_instance()
+    term_label = (
+        (active.hastane if active and active.hastane else "")
+        or (active.label if active and active.label else "")
+        or settings.hostname
+        or "Sunucu"
+    ).strip()
+
     response = templates.TemplateResponse(
         "terminal.html",
         {
@@ -43,6 +52,8 @@ def terminal_page(request: Request):
             "user": user,
             "can_settings": True,
             "role_label": "Tam Yetki",
+            "term_label": term_label,
+            "hostname": settings.hostname,
         },
     )
     response.set_cookie(

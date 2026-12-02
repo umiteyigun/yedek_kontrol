@@ -229,8 +229,12 @@ upload_backup_artifact() {
       log "FTP-2 atlandi [${INSTANCE_ID}]: kapali veya kimlik bilgisi eksik"
     fi
     FTP_TARGET="$saved_target"
+    # En az bir hedef basardiysa hub'da "FTP gonderilemedi" gosterme (kismi basari = OK)
     if [[ "$ok1" == "1" && "$ok2" == "1" ]]; then
       localftpstat="1"
+    elif [[ "$ok1" == "1" || "$ok2" == "1" ]]; then
+      localftpstat="1"
+      log "FTP kismi basari [${INSTANCE_ID}]: ftp1=${ok1} ftp2=${ok2} — en az bir hedef OK"
     else
       localftpstat="0"
     fi

@@ -240,6 +240,33 @@
   color: #ffcc70;
 }
 
+.login-alert.login-remote-warn {
+  background: rgba(255, 176, 60, 0.1);
+  border-color: rgba(255, 176, 60, 0.35);
+  color: #ffd9a0;
+}
+
+.login-remote-title {
+  font-weight: 600;
+  margin-bottom: 0.55rem;
+}
+
+.login-remote-list {
+  margin: 0 0 0.65rem 1.05rem;
+  padding: 0;
+  display: grid;
+  gap: 0.35rem;
+  font-size: 0.8rem;
+  line-height: 1.4;
+  color: #f0d4a8;
+}
+
+.login-remote-note {
+  font-size: 0.78rem;
+  color: #c9a978;
+  line-height: 1.45;
+}
+
 .login-form-locked fieldset[disabled] {
   opacity: 0.5;
   pointer-events: none;

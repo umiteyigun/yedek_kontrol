@@ -1,13 +1,70 @@
 (function () {
   const yedekBase = window.yedekAssetBase ? window.yedekAssetBase() : "";
 
+  // Hub HTML rewrite bazen value="/yedek/...") -> "/uyg/ac/.../yedek/..." yapar
+  function stripHubProxyFromFsPath(path) {
+    var text = String(path || "").trim().replace(/\\/g, "/");
+    if (!text) return "";
+    var cleaned = text.replace(
+      /^\/uyg\/ac\/[0-9a-f-]{36}\/[^/]+/i,
+      ""
+    ).replace(
+      /^\/o\/[a-z0-9][a-z0-9_-]*\/n\/[0-9a-f-]{36}/i,
+      ""
+    );
+    if (cleaned !== text) {
+      text = cleaned || "";
+    } else if (text.indexOf("/uyg/ac/") === 0 || text.indexOf("/o/") === 0) {
+      var markers = ["/yedek/", "/mnt/", "/u01/", "/opt/", "/var/"];
+      for (var i = 0; i < markers.length; i++) {
+        var idx = text.indexOf(markers[i]);
+        if (idx >= 0) {
+          text = text.slice(idx);
+          break;
+        }
+      }
+    }
+    if (text && text.charAt(0) !== "/") text = "/" + text;
+    return text;
+  }
+
   function normalizeFtpPath(path) {
     var text = String(path || "").trim();
     if (!text || text === ".") return "/";
+    // Hub rewrite: value="/" -> "/uyg/ac/<uuid>/<repo>/" veya "/o/.../n/<uuid>/"
+    if (/^\/uyg\/ac\/[0-9a-f-]{36}\/[^/]+\/?$/i.test(text)) return "/";
     if (/^\/o\/[a-z0-9][a-z0-9_-]*\/n\/[0-9a-f-]{36}\/?$/i.test(text)) return "/";
+    text = stripHubProxyFromFsPath(text);
+    if (!text || text === "/") return "/";
     if (!text.startsWith("/")) text = "/" + text;
-    return text.replace(/\/+/g, "/");
+    return text.replace(/\/+/g, "/") || "/";
   }
+
+  function sanitizeDirectoryInputs() {
+    document.querySelectorAll('input[name="directorydizini"]').forEach(function (input) {
+      var cleaned = stripHubProxyFromFsPath(input.value || "");
+      if (cleaned && cleaned !== input.value) {
+        input.value = cleaned;
+      }
+      if (input.placeholder) {
+        var ph = stripHubProxyFromFsPath(input.placeholder);
+        if (ph && ph !== input.placeholder) input.placeholder = ph;
+      }
+    });
+    document.querySelectorAll('input[name="localftpdir"], input[name="localftpdir2"]').forEach(function (input) {
+      var cleaned = normalizeFtpPath(input.value || "/");
+      if (cleaned !== input.value) {
+        input.value = cleaned;
+      }
+    });
+  }
+  sanitizeDirectoryInputs();
+
+  document.querySelectorAll('form.instance-settings-form').forEach(function (form) {
+    form.addEventListener('submit', function () {
+      sanitizeDirectoryInputs();
+    });
+  });
 
   const tabs = document.querySelectorAll('.instance-tab');
   const panels = document.querySelectorAll('.instance-tab-panel');
@@ -59,6 +116,13 @@
         const input = form.querySelector('[name="' + name + '"]');
         if (!input) return;
         input.disabled = !ftpOn;
+        const revealBtn = input.id
+          ? form.querySelector('.btn-reveal-secret[data-target="' + input.id + '"]')
+          : null;
+        if (revealBtn) {
+          // Kayitli sifre varsa FTP kapali olsa bile Goster calisir
+          revealBtn.disabled = !revealBtn.dataset.secret;
+        }
         if (!requireFtp) {
           input.required = false;
           return;
@@ -939,9 +1003,17 @@
         if (input.dataset.userEdited !== '1') {
           input.value = '';
         }
+        if (input.dataset.wasDisabled === '1') {
+          input.disabled = true;
+          delete input.dataset.wasDisabled;
+        }
         btn.textContent = 'Goster';
         btn.dataset.visible = '0';
         return;
+      }
+      if (input.disabled) {
+        input.dataset.wasDisabled = '1';
+        input.disabled = false;
       }
       input.type = 'text';
       input.value = secret;

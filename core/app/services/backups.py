@@ -442,4 +442,52 @@ def backup_status(yedek_dir: Path, *, instance_id: str = "") -> dict:
 
 
 def backup_status_for_instance(settings: YedekSettings, instance: InstanceSettings) -> dict:
-    return backup_status(instance_dir(settings, instance), instance_id=instance.id)
+    status = backup_status(instance_dir(settings, instance), instance_id=instance.id)
+    return refresh_stale_disk_skip(settings, instance, status)
+
+
+def refresh_stale_disk_skip(
+    settings: YedekSettings,
+    instance: InstanceSettings,
+    status: dict,
+) -> dict:
+    """Disk doldu diye skipped kalan banner, yer acildiktan sonra canli disk ile guncellenir."""
+    if str(status.get("state") or "") != "skipped":
+        return status
+
+    # Lazy import: disk_guard -> backups dongusunu kirma
+    from app.services.disk_guard import check_backup_disk_space
+
+    tip = str(status.get("tip") or "GUNLUK")
+    check = check_backup_disk_space(settings, instance, tip)
+    out = dict(status)
+    out["disk_used_pct_live"] = check.used_pct
+    out["disk_free_gb_live"] = round(check.free_gb, 2)
+    if check.ok:
+        # Banner'i kaldir; status dosyasini da idle'a cek ki gunlerce kalmasin
+        out["state"] = "idle"
+        out["reason"] = (
+            f"Disk artik yeterli (%{check.used_pct}, bos {check.free_gb:.1f} GB). "
+            f"Onceki atlama temizlendi."
+        )
+        out["disk_skip_cleared"] = True
+        try:
+            path = instance_dir(settings, instance) / ".backup-status.json"
+            if path.exists():
+                payload = dict(out)
+                payload.pop("stages_list", None)
+                payload.pop("stage_label", None)
+                payload.pop("stage_live_duration_sec", None)
+                payload.pop("stage_live_duration_label", None)
+                payload["updated_at"] = datetime.now(timezone.utc).astimezone().isoformat()
+                path.write_text(
+                    json.dumps(payload, ensure_ascii=False, indent=2),
+                    encoding="utf-8",
+                )
+        except OSError:
+            pass
+        return enrich_backup_status(out)
+
+    # Hala dolu — reason'i canli degerlerle guncelle
+    out["reason"] = check.reason
+    return enrich_backup_status(out)

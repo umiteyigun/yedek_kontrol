@@ -16,10 +16,11 @@
       <div class="page-hero-text">
         <p class="dash-eyebrow">Guvenlik ve Erisim</p>
         <h1>Sistem Ayarlari</h1>
-        <p class="dash-sub">LDAP kimlik dogrulama, yerel roller ve kullanicilar · {{ user }}</p>
+        <p class="dash-sub">LDAP kimlik dogrulama ve yerel roller · {{ user }}</p>
       </div>
       <div class="page-hero-actions">
-        <a href="/" class="btn-ghost btn-sm">Duruma Don</a>
+        <a href="{{ panel_url('/kullanicilar', request) }}" class="btn-ghost btn-sm">Kullanicilar</a>
+        <a href="{{ panel_url('/', request) }}" class="btn-ghost btn-sm">Duruma Don</a>
       </div>
     </header>
 
@@ -198,63 +199,12 @@
       {% endif %}
     </section>
 
-    <section class="form-section panel-3d settings-section-bottom reveal reveal-d2" id="local-users-block">
-      <div class="panel-head-row">
-        <div>
-          <legend class="section-legend">Yerel Kullanicilar</legend>
-          <p class="form-hint section-hint">
-            LDAP disinda panel icin kullanici tanimlayin. Sadece <strong>Yalnizca yerel</strong> veya
-            <strong>LDAP + yerel</strong> modunda giris yapilir.
-          </p>
-        </div>
-        {% if can_system_add %}
-        <button type="button" class="btn-glow btn-sm" id="user-add-open">+ Kullanici Ekle</button>
-        {% endif %}
-      </div>
-
-      {% if local_users %}
-      <div class="table-wrap local-users-table">
-        <table class="data-table">
-          <thead>
-            <tr>
-              <th>Kullanici</th>
-              <th>Rol</th>
-              <th>Durum</th>
-              <th>Olusturma</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
-            {% for row in local_users %}
-            <tr>
-              <td><code>{{ row.username }}</code></td>
-              <td>{{ row.role_label }}</td>
-              <td>{% if row.enabled %}<span class="status-pill ok"><span class="pulse"></span>Aktif</span>{% else %}Pasif{% endif %}</td>
-              <td class="muted">{{ row.created_at[:19] if row.created_at else '—' }}</td>
-              <td class="row-actions">
-                {% if can_system_edit %}
-                <button
-                  type="button"
-                  class="btn-ghost btn-sm user-edit-open"
-                  data-username="{{ row.username }}"
-                  data-role="{{ row.role }}"
-                  data-enabled="{{ '1' if row.enabled else '0' }}"
-                >Duzenle</button>
-                {% endif %}
-                {% if can_system_delete %}
-                <form method="post" action="/sistem/yerel/{{ row.username }}/sil" class="inline-form" onsubmit="return confirm('{{ row.username }} silinsin mi?');">
-                  <button type="submit" class="btn-danger btn-sm">Sil</button>
-                </form>
-                {% endif %}
-              </td>
-            </tr>
-            {% endfor %}
-          </tbody>
-        </table>
-      </div>
-      {% else %}
-      <p class="form-hint muted">Henuz yerel kullanici yok.</p>
-      {% endif %}
+    <section class="form-section panel-3d settings-section-bottom reveal reveal-d2">
+      <p class="form-hint section-hint">
+        Yerel kullanici ekleme/duzenleme artik
+        <a href="{{ panel_url('/kullanicilar', request) }}"><strong>Kullanicilar</strong></a>
+        ana menusunde.
+      </p>
     </section>
   </div>
 </div>
@@ -281,40 +231,6 @@
   </form>
 </dialog>
 
-<dialog id="user-modal" class="schedule-modal sistem-modal">
-  <form method="post" action="/sistem/yerel/ekle" class="schedule-modal-form" id="user-modal-form">
-    <div class="schedule-modal-head">
-      <h3 id="user-modal-title">Kullanici Ekle</h3>
-      <button type="button" class="btn-ghost btn-sm sistem-modal-close">Kapat</button>
-    </div>
-    <div class="form-grid">
-      <label id="user-name-wrap">Kullanici adi
-        <input type="text" name="username" id="user-name-input" required pattern="[a-zA-Z0-9._-]{3,32}" autocomplete="off" placeholder="ornek: yedek.op">
-      </label>
-      <label id="user-pass-wrap">Sifre
-        <input type="password" name="password" id="user-pass-input" required minlength="6" autocomplete="new-password">
-      </label>
-      <label>Rol
-        <select name="role" id="user-role-select" required>
-          {% for row in local_roles %}
-          <option value="{{ row.role_id }}">{{ row.label }}</option>
-          {% endfor %}
-        </select>
-      </label>
-      <label class="checkbox-row full" id="user-enabled-wrap" hidden>
-        <input type="checkbox" name="enabled" id="user-enabled-input" value="1" checked>
-        Aktif
-      </label>
-      <label class="full" id="user-pass-edit-wrap" hidden>
-        Yeni sifre (bos = degismez)
-        <input type="password" name="password" id="user-pass-edit-input" autocomplete="new-password">
-      </label>
-    </div>
-    <div class="form-actions instance-form-actions">
-      <button type="submit" class="btn-glow btn-sm" id="user-modal-submit">Kaydet</button>
-    </div>
-  </form>
-</dialog>
 {% endblock %}
 
 {% block extra_scripts %}

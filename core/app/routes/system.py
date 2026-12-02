@@ -62,6 +62,33 @@ def _parse_auth_form(form, current: YedekSettings) -> dict[str, Any]:
     return payload
 
 
+def _role_context(request: Request, settings: YedekSettings) -> dict[str, Any]:
+    local_store = request.app.state.local_user_store
+    role_store = request.app.state.local_role_store
+    user_counts = local_store.role_counts()
+    roles = role_store.list_roles(user_counts)
+    role_labels = {row.role_id: row.label for row in roles}
+    return {
+        "local_roles": roles,
+        "local_users": local_store.list_users(role_labels),
+        "local_roles_json": json.dumps(
+            [
+                {
+                    "role_id": r.role_id,
+                    "label": r.label,
+                    "builtin": r.builtin,
+                    "permissions": r.permissions,
+                }
+                for r in roles
+            ],
+            ensure_ascii=False,
+        ),
+        "can_system_edit": can(request, "system", "edit"),
+        "can_system_add": can(request, "system", "add"),
+        "can_system_delete": can(request, "system", "delete"),
+    }
+
+
 @router.get("/sistem", response_class=HTMLResponse)
 def system_page(request: Request):
     if not get_current_user(request):
@@ -70,11 +97,6 @@ def system_page(request: Request):
         return permission_denied_redirect("system")
 
     store = request.app.state.store
-    local_store = request.app.state.local_user_store
-    role_store = request.app.state.local_role_store
-    user_counts = local_store.role_counts()
-    roles = role_store.list_roles(user_counts)
-    role_labels = {row.role_id: row.label for row in roles}
     settings = store.get()
     ctx = page_context(
         request,
@@ -82,12 +104,11 @@ def system_page(request: Request):
         message=request.query_params.get("message", ""),
         error=request.query_params.get("error", ""),
     )
+    ctx.update(_role_context(request, settings))
     ctx.update(
         {
             "auth_mode_labels": AUTH_MODE_LABELS,
             "ldap_defaults": LDAP_SETTINGS_DEFAULTS,
-            "local_roles": roles,
-            "local_users": local_store.list_users(role_labels),
             "ldap_has_bind_password": bool(settings.ldap_bind_password),
             "timezone_options": list_host_timezones(),
             "host_clock": collect_host_clock(),
@@ -95,24 +116,28 @@ def system_page(request: Request):
             "permission_module_order": MODULE_ORDER,
             "permission_action_labels": ACTION_LABELS,
             "role_perm_presets_json": json.dumps(ROLE_DEFAULTS, ensure_ascii=False),
-            "local_roles_json": json.dumps(
-                [
-                    {
-                        "role_id": r.role_id,
-                        "label": r.label,
-                        "builtin": r.builtin,
-                        "permissions": r.permissions,
-                    }
-                    for r in roles
-                ],
-                ensure_ascii=False,
-            ),
-            "can_system_edit": can(request, "system", "edit"),
-            "can_system_add": can(request, "system", "add"),
-            "can_system_delete": can(request, "system", "delete"),
         }
     )
     return templates.TemplateResponse("sistem.html", ctx)
+
+
+@router.get("/kullanicilar", response_class=HTMLResponse)
+def users_page(request: Request):
+    if not get_current_user(request):
+        return login_redirect()
+    if not can(request, "system", "view"):
+        return permission_denied_redirect("system")
+
+    store = request.app.state.store
+    settings = store.get()
+    ctx = page_context(
+        request,
+        settings,
+        message=request.query_params.get("message", ""),
+        error=request.query_params.get("error", ""),
+    )
+    ctx.update(_role_context(request, settings))
+    return templates.TemplateResponse("kullanicilar.html", ctx)
 
 
 @router.post("/sistem/kaydet")
@@ -172,9 +197,9 @@ async def system_local_add(request: Request):
             raise ValueError("Gecersiz rol")
         local_store.add_user(username, password, role)
     except ValueError as exc:
-        return RedirectResponse(url=f"/sistem?error={quote_plus(str(exc))}", status_code=303)
+        return RedirectResponse(url=f"/kullanicilar?error={quote_plus(str(exc))}", status_code=303)
 
-    return RedirectResponse(url="/sistem?message=Yerel+kullanici+eklendi", status_code=303)
+    return RedirectResponse(url="/kullanicilar?message=Yerel+kullanici+eklendi", status_code=303)
 
 
 @router.post("/sistem/yerel/{username}/guncelle")
@@ -201,9 +226,9 @@ async def system_local_update(request: Request, username: str):
             password=password or None,
         )
     except ValueError as exc:
-        return RedirectResponse(url=f"/sistem?error={quote_plus(str(exc))}", status_code=303)
+        return RedirectResponse(url=f"/kullanicilar?error={quote_plus(str(exc))}", status_code=303)
 
-    return RedirectResponse(url="/sistem?message=Kullanici+guncellendi", status_code=303)
+    return RedirectResponse(url="/kullanicilar?message=Kullanici+guncellendi", status_code=303)
 
 
 @router.post("/sistem/yerel/{username}/sil")
@@ -217,9 +242,9 @@ async def system_local_delete(request: Request, username: str):
     try:
         local_store.delete_user(username)
     except ValueError as exc:
-        return RedirectResponse(url=f"/sistem?error={quote_plus(str(exc))}", status_code=303)
+        return RedirectResponse(url=f"/kullanicilar?error={quote_plus(str(exc))}", status_code=303)
 
-    return RedirectResponse(url="/sistem?message=Kullanici+silindi", status_code=303)
+    return RedirectResponse(url="/kullanicilar?message=Kullanici+silindi", status_code=303)
 
 
 @router.post("/sistem/rol/ekle")

@@ -15,6 +15,28 @@ logger = logging.getLogger(__name__)
 _UNREACHABLE_CACHE: dict[str, float] = {}
 _UNREACHABLE_CACHE_TTL_SEC = 60
 
+# Login / ag uyarisi — kurum FW tarafinda acilmasi gereken TRTEK uclari
+REMOTE_ACCESS_ENDPOINTS: tuple[dict[str, str], ...] = (
+    {
+        "host": "ad.trtekyazilim.com",
+        "ip": "195.87.80.173",
+        "ports": "443, 389, 636",
+        "why": "LDAP / FreeIPA — yedek paneline giris",
+    },
+    {
+        "host": "centos.trtekyazilim.com",
+        "ip": "195.87.80.164",
+        "ports": "8443, 8444",
+        "why": "Merkez panel — bildirim ve hub / oto-deploy",
+    },
+    {
+        "host": "git.trtek.tr",
+        "ip": "195.87.80.166",
+        "ports": "443, 22",
+        "why": "Imaj ve panel guncelleme (docker pull / git)",
+    },
+)
+
 
 def _ldap_endpoint(host: str, port: int, use_ssl: bool) -> str:
     scheme = "ldaps" if use_ssl else "ldap"
@@ -154,3 +176,32 @@ def test_ldap_connection(settings: YedekSettings) -> tuple[bool, str]:
         return False, str(exc)
     except Exception as exc:  # noqa: BLE001
         return False, str(exc)
+
+
+def ldap_remote_reachable(settings: YedekSettings | None = None) -> tuple[bool, str]:
+    """Login ekrani icin hizli TCP probe (cache'li)."""
+    cfg = effective_ldap_config(settings) if settings else effective_ldap_config(YedekSettings())
+    if not cfg.enabled or not cfg.host:
+        return True, ""
+    endpoint = f"{cfg.host}:{cfg.port}"
+    if _ldap_unreachable_cached(cfg.host, cfg.port, cfg.use_ssl):
+        return False, endpoint
+    if _probe_ldap_reachable(cfg.host, cfg.port, timeout=1.5):
+        return True, endpoint
+    _mark_ldap_unreachable(cfg.host, cfg.port, cfg.use_ssl)
+    return False, endpoint
+
+
+def remote_access_warning_lines() -> list[str]:
+    lines = [
+        "Kurum FW'de surekli acik olmali:",
+    ]
+    for item in REMOTE_ACCESS_ENDPOINTS:
+        lines.append(
+            f"{item['host']} ({item['ip']}) port {item['ports']} — {item['why']}"
+        )
+    lines.append(
+        "Yeni kurulum / oto-deploy: kaynak IP (182.x / 184.x) bu hedeflere yetkili olmali; "
+        "184'te docker bitene kadar gecici internet acilip is bitince kapatilir."
+    )
+    return lines

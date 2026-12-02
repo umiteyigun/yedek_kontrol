@@ -49,6 +49,18 @@
         <div class="login-alert" role="alert">{{ error }}</div>
         {% endif %}
 
+        {% if remote_auth_unreachable %}
+        <div class="login-alert login-remote-warn" role="status">
+          <p class="login-remote-title">Uzak yetkilendirme sunucusuna ulasilamiyor{% if remote_auth_endpoint %} ({{ remote_auth_endpoint }}){% endif %}</p>
+          <ul class="login-remote-list">
+            {% for line in remote_access_lines %}
+            <li>{{ line }}</li>
+            {% endfor %}
+          </ul>
+          <p class="login-remote-note">Yerel kullanici veya master hesabi ile giris deneyebilirsiniz. Ag acildiktan sonra LDAP yeniden denenir.</p>
+        </div>
+        {% endif %}
+
         <form method="post" action="/login" class="login-form{% if login_locked %} login-form-locked{% endif %}">
           <fieldset{% if login_locked %} disabled{% endif %}>
           <label class="field">

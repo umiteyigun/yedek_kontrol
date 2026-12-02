@@ -8,6 +8,32 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 from app.config.ldap_config import apply_ldap_defaults_to_dict
 
 
+_HUB_PROXY_FS_RE = re.compile(
+    r"^(?:"
+    r"/uyg/ac/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/[^/]+"
+    r"|/o/[a-z0-9][a-z0-9_-]*/n/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
+    r")(?=/|$)",
+    re.IGNORECASE,
+)
+
+
+def _strip_hub_proxy_fs_prefix(path: str) -> str:
+    """Hub rewrite /yedek/... icine /uyg/ac/... yapistirmissa temizle."""
+    text = (path or "").strip().replace("\\", "/")
+    if not text:
+        return ""
+    cleaned = _HUB_PROXY_FS_RE.sub("", text)
+    if cleaned != text:
+        return cleaned or ""
+    # Regex eslesmediyse ama hala proxy koklu ise ilk gercek disk kokune kes
+    if "/uyg/ac/" in text or text.startswith("/o/"):
+        for marker in ("/yedek/", "/mnt/", "/u01/", "/opt/", "/var/"):
+            idx = text.find(marker)
+            if idx >= 0:
+                return text[idx:]
+    return text
+
+
 INSTANCE_FIELDS = (
     "hastane",
     "il",
@@ -28,6 +54,13 @@ INSTANCE_FIELDS = (
     "localftppass2",
     "localftpdir2",
     "ftp2_upload_enabled",
+    "ftp_platform",
+    "ftp2_platform",
+    "dest_type",
+    "cifs_path",
+    "contact_name",
+    "contact_phone",
+    "contact_phone2",
     "retention_days",
     "backup_protect_mode",
     "backup_protect_pass",
@@ -232,6 +265,15 @@ class InstanceSettings(BaseModel):
     localftppass: str = ""
     localftpdir: str = "/"
     ftp_upload_enabled: bool = False
+    # Opsiyonel: windows | linux | nas | unknown
+    ftp_platform: str = ""
+    ftp2_platform: str = ""
+    # Hedef tipi: ftp | cifs | both (CIFS mount takibi icin)
+    dest_type: Literal["ftp", "cifs", "both"] = "ftp"
+    cifs_path: str = ""
+    contact_name: str = ""
+    contact_phone: str = ""
+    contact_phone2: str = ""
     localftpip2: str = ""
     localftpuser2: str = ""
     localftppass2: str = ""
@@ -270,12 +312,25 @@ class InstanceSettings(BaseModel):
     @field_validator("localftpdir", "localftpdir2")
     @classmethod
     def validate_localftpdir(cls, value: str) -> str:
-        raw = (value or "/").strip().replace("\\", "/")
+        raw = _strip_hub_proxy_fs_prefix(value)
         if not raw or raw == "/":
             return "/"
         if not raw.startswith("/"):
             raw = f"/{raw}"
-        return raw.rstrip("/")
+        return raw.rstrip("/") or "/"
+
+    @field_validator("directorydizini")
+    @classmethod
+    def validate_directorydizini(cls, value: str) -> str:
+        """Hub proxy prefix (/uyg/ac/... veya /o/...) formu kirletmesin."""
+        raw = _strip_hub_proxy_fs_prefix(value)
+        if not raw:
+            return ""
+        if not raw.startswith("/"):
+            raw = f"/{raw}"
+        if not raw.endswith("/"):
+            raw = f"{raw}/"
+        return raw
 
     @field_validator("rman_dest")
     @classmethod
@@ -311,7 +366,7 @@ class InstanceSettings(BaseModel):
 
     def effective_directorydizini(self, yedek_dir: str) -> str:
         """Instance dizini varsa onu kullan; yoksa global yedek_dir."""
-        custom = (self.directorydizini or "").strip().replace("\\", "/")
+        custom = _strip_hub_proxy_fs_prefix((self.directorydizini or "").strip().replace("\\", "/"))
         if custom:
             if not custom.startswith("/"):
                 custom = f"/{custom}"
@@ -501,6 +556,7 @@ class YedekSettings(BaseModel):
         data["instances"] = [instance_data]
         return data
 
+    @property
     def enabled_instances(self) -> list[InstanceSettings]:
         return [item for item in self.instances if item.enabled]
 

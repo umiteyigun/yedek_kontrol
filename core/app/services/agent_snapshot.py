@@ -129,7 +129,8 @@ def collect_agent_snapshot(
     release_state = _load_release_state(config_dir)
 
     instances: list[dict[str, Any]] = []
-    for inst in settings.instances:
+    # Hub/dashboard: sadece aktif (enabled) instance'lar — disabled SID kopyasi sayilmasin
+    for inst in settings.enabled_instances:
         runtime = runtime_map.get(inst.id, {})
         rman_rt = rman_runtime.get(inst.id, {})
         dump_items = backup_service.list_backups(settings, inst, limit=1)
@@ -163,6 +164,18 @@ def collect_agent_snapshot(
                 "oracle_sid": inst.oracle_sid,
                 "users": [],
             }
+        ftp1_ip = (inst.localftpip or "").strip()
+        ftp2_ip = (inst.localftpip2 or "").strip()
+        dest_type = str(getattr(inst, "dest_type", "ftp") or "ftp")
+        cifs_path = str(getattr(inst, "cifs_path", "") or "").strip()
+        cifs_mounted = False
+        if cifs_path:
+            try:
+                from pathlib import Path as _P
+
+                cifs_mounted = _P(cifs_path).exists()
+            except OSError:
+                cifs_mounted = False
         instances.append(
             {
                 "id": inst.id,
@@ -182,6 +195,23 @@ def collect_agent_snapshot(
                 "archivelog": rman_rt.get("archivelog"),
                 "last_report": last_reports.get(inst.id),
                 "password_expiry": password_expiry,
+                # Hub yedek-kontrol: FTP/CIFS config ozeti (sifre yok)
+                "ftp_upload_enabled": bool(inst.ftp_upload_enabled),
+                "ftp2_upload_enabled": bool(inst.ftp2_upload_enabled),
+                "ftp_host": ftp1_ip,
+                "ftp_dir": inst.localftpdir or "/",
+                "ftp_platform": str(getattr(inst, "ftp_platform", "") or ""),
+                "ftp2_host": ftp2_ip,
+                "ftp2_dir": inst.localftpdir2 or "/",
+                "ftp2_platform": str(getattr(inst, "ftp2_platform", "") or ""),
+                "ftp_configured": bool(inst.ftp_upload_enabled and ftp1_ip),
+                "ftp2_configured": bool(inst.ftp2_upload_enabled and ftp2_ip),
+                "dest_type": dest_type,
+                "cifs_path": cifs_path,
+                "cifs_mounted": cifs_mounted,
+                "contact_name": str(getattr(inst, "contact_name", "") or ""),
+                "contact_phone": str(getattr(inst, "contact_phone", "") or ""),
+                "contact_phone2": str(getattr(inst, "contact_phone2", "") or ""),
             }
         )
 
