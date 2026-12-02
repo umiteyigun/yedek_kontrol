@@ -142,6 +142,12 @@ def probe_instance(
         return OracleProbeResult(ok=False, error=f"Gecersiz probe cevabi: {snippet}", oracle_sid=oracle_sid)
 
 
+def _instance_directory_name(inst: dict) -> str:
+    """Instance ayarindaki Oracle directory; yoksa varsayilan TRTEK."""
+    name = str(inst.get("directory") or "").strip()
+    return name or ORACLE_DIRECTORY_NAME
+
+
 def apply_probe_to_settings_dict(
     settings_dict: dict,
     probes: dict[str, OracleProbeResult],
@@ -158,9 +164,11 @@ def apply_probe_to_settings_dict(
 
     for inst in updated.get("instances", []):
         row = dict(inst)
+        configured_dir = _instance_directory_name(row)
         probe = probes.get(row.get("id", ""))
         if probe and probe.ok:
-            row["directory"] = ORACLE_DIRECTORY_NAME
+            # Probe edilen directory'yi koru; sabit TRTEK ile ezme (DATA_PUMP_DIR vb.)
+            row["directory"] = str(probe.directory or configured_dir).strip() or configured_dir
             if sync_directories or not str(row.get("directorydizini", "")).strip():
                 row["directorydizini"] = probe.directorydizini or f"{probe.yedek_dir}/"
             row["oracle_sid"] = probe.oracle_sid or row.get("oracle_sid", "")
@@ -171,7 +179,7 @@ def apply_probe_to_settings_dict(
             if probe.hostname:
                 global_host = probe.hostname
         else:
-            row["directory"] = ORACLE_DIRECTORY_NAME
+            row["directory"] = configured_dir
         instances.append(row)
 
     updated["instances"] = instances
@@ -306,7 +314,8 @@ def probe_all_instances(settings_dict: dict) -> tuple[dict[str, OracleProbeResul
         inst_id = inst.get("id", "")
         sid = inst.get("oracle_sid", "")
         password = inst.get("password", "")
-        result = probe_instance(sid, password)
+        directory_name = _instance_directory_name(inst)
+        result = probe_instance(sid, password, directory_name)
         probes[inst_id] = result
         if not result.ok:
             label = inst.get("label") or inst.get("hastane") or inst_id

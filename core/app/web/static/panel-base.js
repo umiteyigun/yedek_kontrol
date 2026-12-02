@@ -1,10 +1,11 @@
 (function () {
   "use strict";
 
-  var PROXY_PREFIX_RE = /^\/o\/[a-z0-9][a-z0-9_-]*\/n\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  // Hub panel proxy: /o/{org}/n/{agent}  veya  /uyg/ac/{agent}/{repo}
+  var PROXY_PREFIX_RE = /^(?:\/o\/[a-z0-9][a-z0-9_-]*\/n\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\/uyg\/ac\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/[a-z0-9][a-z0-9._-]*)$/i;
 
   function sanitizePrefix(value) {
-    var text = String(value || "").trim();
+    var text = String(value || "").trim().replace(/\/+$/, "");
     if (!text || !PROXY_PREFIX_RE.test(text)) {
       return "";
     }
@@ -18,7 +19,11 @@
   }
 
   function prefixFromPath() {
-    var m = window.location.pathname.match(/^(\/o\/[^/]+\/n\/[^/]+)/);
+    var path = window.location.pathname || "";
+    var m = path.match(/^(\/o\/[^/]+\/n\/[^/]+)/i);
+    if (!m) {
+      m = path.match(/^(\/uyg\/ac\/[^/]+\/[^/]+)/i);
+    }
     return m ? sanitizePrefix(m[1]) : "";
   }
 

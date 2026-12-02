@@ -11,14 +11,18 @@ from fastapi.templating import Jinja2Templates
 from app.auth import can as auth_can
 
 TEMPLATE_DIR = Path(__file__).resolve().parent / "templates"
+# Hub panel proxy: /o/{org}/n/{agent}  veya  /uyg/ac/{agent}/{repo}
 _PROXY_PREFIX_RE = re.compile(
-    r"^/o/[a-z0-9][a-z0-9_-]*/n/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+    r"^(?:"
+    r"/o/[a-z0-9][a-z0-9_-]*/n/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
+    r"|/uyg/ac/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/[a-z0-9][a-z0-9._-]*"
+    r")$",
     re.IGNORECASE,
 )
 
 
 def _normalize_proxy_prefix(raw: str) -> str:
-    value = (raw or "").strip()
+    value = (raw or "").strip().rstrip("/")
     if not value or not _PROXY_PREFIX_RE.match(value):
         return ""
     return value

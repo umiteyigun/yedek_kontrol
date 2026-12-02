@@ -2,6 +2,7 @@ import hashlib
 import json
 import logging
 import shlex
+import subprocess
 from pathlib import Path
 
 from app.config.models import InstanceSettings, YedekSettings
@@ -92,14 +93,42 @@ def _write_executable(path: Path, content: str) -> None:
     path.chmod(0o755)
 
 
+def _compose_service_names_for_volumes() -> list[str]:
+    """Legacy 'core' + hub/host-agent service adi (yedek-2-yedek-core vb.)."""
+    names = ["core", "yedek-core"]
+    try:
+        proc = subprocess.run(
+            [
+                "docker",
+                "inspect",
+                "yedek-core",
+                "--format",
+                '{{index .Config.Labels "com.docker.compose.service"}}',
+            ],
+            capture_output=True,
+            text=True,
+            timeout=8,
+            check=False,
+        )
+        svc = (proc.stdout or "").strip()
+        if svc and svc not in names:
+            names.insert(0, svc)
+    except (FileNotFoundError, subprocess.TimeoutExpired, OSError):
+        pass
+    return names
+
+
 def _render_docker_volumes_override(settings: YedekSettings) -> str | None:
     """ /yedek disi yedek dizinleri icin compose override uretir. """
     extra = settings.docker_extra_bind_mounts()
     if not extra:
         return None
-    lines = ["services:", "  core:", "    volumes:"]
-    for host, container in extra:
-        lines.append(f"      - {host}:{container}")
+    lines = ["services:"]
+    vol_lines = [f"      - {host}:{container}" for host, container in extra]
+    for svc in _compose_service_names_for_volumes():
+        lines.append(f"  {svc}:")
+        lines.append("    volumes:")
+        lines.extend(vol_lines)
     return "\n".join(lines) + "\n"
 
 

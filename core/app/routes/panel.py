@@ -137,7 +137,9 @@ def _parse_instance_form(
         "password": "",
         "schemas": field("schemas", inst.schemas),
         "kurumkodu": field("kurumkodu", inst.kurumkodu),
-        "directory": ORACLE_DIRECTORY_NAME,
+        "directory": (
+            field("directory", inst.directory or ORACLE_DIRECTORY_NAME) or ORACLE_DIRECTORY_NAME
+        ),
         "directorydizini": _normalize_directorydizini(
             field("directorydizini", inst.directorydizini),
             yedek_dir,
@@ -383,7 +385,10 @@ def _settings_context(
             row["oracle_probe_ok"] = probe.ok
             row["oracle_probe_error"] = probe.error
             if probe.ok:
-                row["directory"] = ORACLE_DIRECTORY_NAME
+                row["directory"] = (
+                    str(probe.directory or row.get("directory") or ORACLE_DIRECTORY_NAME).strip()
+                    or ORACLE_DIRECTORY_NAME
+                )
                 row["oracle_probe_directorydizini"] = probe.directorydizini or f"{probe.yedek_dir}/"
                 if not str(row.get("directorydizini", "")).strip():
                     row["directorydizini"] = row["oracle_probe_directorydizini"]
@@ -396,7 +401,10 @@ def _settings_context(
     ctx["instances"] = enriched_instances
     ctx["settings"] = settings_dict
     ctx["weekday_labels"] = list(WEEKDAY_LABELS)
-    ctx["oracle_directory"] = ORACLE_DIRECTORY_NAME
+    primary_dir = ORACLE_DIRECTORY_NAME
+    if enriched_instances:
+        primary_dir = str(enriched_instances[0].get("directory") or ORACLE_DIRECTORY_NAME).strip() or ORACLE_DIRECTORY_NAME
+    ctx["oracle_directory"] = primary_dir
     ctx["oracle_probe_errors"] = probe_errs
     ctx["oracle_probe_ok"] = not probe_errs and bool(probe_map)
     return ctx
